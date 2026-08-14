@@ -41,6 +41,8 @@ The commands are grouped by workflow so common tools can be found quickly.
 | `SEAM`  | Select Similar → Move |
 | `JL`    | Join selected lines and polylines |
 | `SA`    | Select all objects on a picked object's layer |
+| `REVERSESELECT` | Retain only preselected objects completely inside a window |
+| `POINT-LAYOUT` | Place evenly spaced points along a selected polyline with end offsets |
 
 ### Layers
 | Command | Description |

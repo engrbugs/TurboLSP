@@ -115,6 +115,97 @@
   (princ)
 )
 
+;;; Retain only preselected objects completely inside a window
+(defun C:REVERSESELECT (/ *error* olderr original inside kept point-one point-two index entity)
+  (setq olderr *error*)
+  (defun *error* (message)
+    (if original (sssetfirst nil original))
+    (setq *error* olderr)
+    (if (and message (/= message "Function cancelled") (/= message "quit / exit abort"))
+      (princ (strcat "\nError: " message)))
+    (princ))
+  (setq original (ssget "_I"))
+  (if (not original)
+    (princ "\nNothing is currently selected. Select objects first, then run REVERSESELECT.")
+    (progn
+      (setq point-one (getpoint "\nFirst window point: "))
+      (if point-one (setq point-two (getcorner point-one "\nOpposite corner: ")))
+      (if (and point-one point-two)
+        (progn
+          (setq inside (ssget "_W" point-one point-two) kept (ssadd))
+          (if inside
+            (progn
+              (setq index 0)
+              (while (< index (sslength original))
+                (setq entity (ssname original index))
+                (if (ssmemb entity inside) (ssadd entity kept))
+                (setq index (1+ index)))))
+          (sssetfirst nil nil)
+          (if (> (sslength kept) 0)
+            (progn
+              (sssetfirst nil kept)
+              (princ (strcat "\nKept " (itoa (sslength kept)) " of "
+                             (itoa (sslength original)) " originally selected entities.")))
+            (princ "\nNo originally selected entities are completely inside the window.")))
+        (progn
+          (sssetfirst nil original)
+          (princ "\nREVERSESELECT cancelled; original selection restored.")))))
+  (setq *error* olderr)
+  (princ)
+)
+
+;;; Place evenly spaced points along a selected polyline, inset from both ends
+(defun C:POINT-LAYOUT (/ selection entity object start-offset total-length inner-length
+                       requested-spacing segment-count actual-spacing index point-count
+                       point-distance point old-pdmode old-pdsize)
+  (vl-load-com)
+  (setq old-pdmode (getvar "PDMODE") old-pdsize (getvar "PDSIZE"))
+  (setvar "PDMODE" 34)
+  (setvar "PDSIZE" 5.0)
+  (vl-cmdf "_.REGEN")
+  (princ "\nSelect a joined polyline: ")
+  (setq selection (entsel))
+  (if (not selection)
+    (princ "\nNo entity selected.")
+    (progn
+      (setq entity (car selection) object (vlax-ename->vla-object entity))
+      (if (not (member (vla-get-objectname object)
+                       '("AcDbPolyline" "AcDb2dPolyline" "AcDb3dPolyline")))
+        (princ "\nSelected entity is not a polyline.")
+        (progn
+          (setq start-offset (getdist "\nOffset at both ends: ")
+                requested-spacing (getdist "\nDistance between points: "))
+          (if (and start-offset requested-spacing (> start-offset 0.0) (> requested-spacing 0.0))
+            (progn
+              (setq total-length (vlax-curve-getdistatparam object (vlax-curve-getendparam object))
+                    inner-length (- total-length (* 2 start-offset)))
+              (if (>= inner-length 0.0)
+                (progn
+                  (setq segment-count (fix (/ inner-length requested-spacing)))
+                  (if (< (* segment-count requested-spacing) inner-length)
+                    (setq segment-count (1+ segment-count)))
+                  (if (< segment-count 1) (setq segment-count 1))
+                  (setq actual-spacing (/ inner-length (float segment-count)) index 0 point-count 0)
+                  (while (<= index segment-count)
+                    (setq point-distance (+ start-offset (* index actual-spacing))
+                          point (vlax-curve-getpointatdist object point-distance))
+                    (if point
+                      (progn
+                        (if (= (type point) 'vlax-safearray)
+                          (setq point (vlax-safearray->list point)))
+                        (entmake (list (cons 0 "POINT") (cons 10 point)))
+                        (setq point-count (1+ point-count))))
+                    (setq index (1+ index)))
+                  (princ (strcat "\nPlaced " (itoa point-count) " points along the polyline."))
+                  (princ (strcat "\nActual spacing used: " (rtos actual-spacing 2 4) " units.")))
+                (princ "\nOffset values are too large for this polyline.")))
+            (princ "\nOffset and point distance must be positive."))))))
+  (setvar "PDMODE" old-pdmode)
+  (setvar "PDSIZE" old-pdsize)
+  (vl-cmdf "_.REGEN")
+  (princ)
+)
+
 ;;; ------------------------------------------------------------
 ;;; Layer Tools
 ;;; ------------------------------------------------------------
